@@ -31,8 +31,8 @@ jobs:
 
       - name: Checkout Nitro Testnode
         run: |
-          git clone -b release --recurse-submodules \
-            https://github.com/OffchainLabs/nitro-testnode.git \
+          git clone --recurse-submodules \
+            https://github.com/New-World-Revolution-99/nitro-testnode.git \
             nitro-testnode
 
       
