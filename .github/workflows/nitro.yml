@@ -1,0 +1,83 @@
+
+name: Nitro Testnode
+
+on:
+  workflow_dispatch:
+
+jobs:
+  nitro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "20.x"
+
+      - name: Install dependencies
+        run: |
+          npm install
+          npm install --no-save ethers@6 tsx
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Checkout Nitro Testnode
+        run: |
+          git clone -b release --recurse-submodules \
+            https://github.com/OffchainLabs/nitro-testnode.git \
+            nitro-testnode
+
+      
+      - name: Configure Nitro Docker network
+        working-directory: nitro-testnode
+        run: |
+          cat > docker-compose.override.yaml <<'YAML'
+          services:
+            geth:
+              networks:
+                default:
+                  aliases:
+                    - geth
+
+            sequencer:
+              networks:
+                default:
+                  aliases:
+                    - sequencer
+
+          networks:
+            default:
+              driver: bridge
+              name: nitro-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}
+          YAML
+
+          echo "=== Validating Compose configuration ==="
+          docker compose config --quiet
+          
+
+      - name: Start Nitro
+        working-directory: nitro-testnode
+        run: |
+          ./test-node.bash --init --no-l2-traffic --detach
+
+      - name: Run Nitro tests
+        env:
+          L1_RPC_URL: http://127.0.0.1:8545
+          L2_RPC_URL: http://127.0.0.1:8547
+        run: npm run testnode
+
+      - name: Collect diagnostics
+        if: always()
+        working-directory: nitro-testnode
+        run: |
+          docker compose ps
+          docker compose logs --tail=100 sequencer geth
+          
